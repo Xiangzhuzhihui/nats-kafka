@@ -1,7 +1,9 @@
-FROM golang:1.21 AS build
+FROM golang:1.25 AS build
+ARG VERSION
+ARG GOPROXY=https://goproxy.cn,direct
+ENV GOPROXY=${GOPROXY}
 COPY . /go/src/nats-kafka
 WORKDIR /go/src/nats-kafka
-ARG VERSION
 RUN VERSION=$VERSION make nats-kafka.docker
 
 FROM alpine:latest as osdeps

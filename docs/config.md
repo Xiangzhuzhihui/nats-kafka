@@ -299,6 +299,23 @@ Available key types are:
 
 If unset, an empty key is assigned during translation from NATS to Kafka. If the regex types are used and they don't match, an empty key is used.
 
+For `NATSToKafka` and `JetStreamToKafka` connectors, an optional `envelope` setting can be enabled:
+
+* `envelope` - (optional, default `false`) wraps the Kafka record value into a JSON envelope instead of forwarding the raw payload. This is useful when the Kafka sink only stores the record value, such as the Aliyun SLS Kafka endpoint, so the NATS metadata is not lost:
+
+```json
+{
+  "subject": "1.device.report",
+  "time": "2026-12-04T10:00:00.123Z",
+  "reply": "_INBOX.xyz",
+  "headers": { "X-Trace": ["abc"] },
+  "jwt": { "aud": "AABCDEFGHIJKLMNOP", "name": "iot_local_gw_terminal_cmd_kafak", "subType": 1, "endUser": 42, "mch": 7 },
+  "data": "original payload"
+}
+```
+
+The `reply` field is only set for `NATSToKafka` since the JetStream reply subject is the internal ACK inbox. Binary payloads are written to `data_base64` instead of `data`. When a header value (e.g. `Authorization: Bearer <jwt>`) contains a JWT, its payload claims are decoded and only the identity claims (`iss`, `sub`, `aud`, `name`, `subType`, `endUser`, `mch`, `pk`, `dn`, `userId`, `projectIds`, `roomIds`, `roleCodes`, ...) are copied into `jwt`; token and permission fields such as `accessToken`, `refreshToken` or `merchants` are dropped. The header value is replaced with `<redacted-jwt>` so the token itself is never logged. The JWT signature is not verified by the bridge, the NATS connection authentication has already validated it. Kafka record headers keep carrying the NATS headers as before.
+
 For NATS Streaming connections channel is treated as the subject and durable name is treated as the reply to, so that reply key type will use the durable name as the key.
 
 Every destination, may it be channel, subject or topic may be set using a go template that gets the message as data. e.g `topic: "{{ .Subject }}"`. Two template functions are available: replace (`"{{ .Subject | replace \"event\" \"message\" }}`) and substring (`"{{ .Subject | substring 0 5 }}"`)

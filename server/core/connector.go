@@ -263,10 +263,15 @@ func (conn *BridgeConnector) subscribeToNATS(subject string, queueName string) (
 		start := time.Now()
 		l := int64(len(msg.Data))
 
+		value := msg.Data
+		if conn.config.Envelope {
+			value = buildNatsEnvelope(msg, true, start)
+		}
+
 		// send to kafka here
 		err := conn.writer(msg).Write(kafka.Message{
 			Key:     conn.calculateKey(msg.Subject, msg.Reply),
-			Value:   msg.Data,
+			Value:   value,
 			Headers: conn.convertFromNatsToKafkaHeaders(msg.Header),
 		})
 
@@ -398,9 +403,16 @@ func (conn *BridgeConnector) subscribeToJetStream(subject string, queueName stri
 		}
 
 		key := conn.calculateKey(conn.config.Subject, conn.config.DurableName)
+
+		value := msg.Data
+		if conn.config.Envelope {
+			// msg.Reply is the JetStream ACK subject, not a reply-to.
+			value = buildNatsEnvelope(msg, false, start)
+		}
+
 		err := conn.writer(msg).Write(kafka.Message{
 			Key:     key,
-			Value:   msg.Data,
+			Value:   value,
 			Headers: conn.convertFromNatsToKafkaHeaders(msg.Header),
 		})
 
