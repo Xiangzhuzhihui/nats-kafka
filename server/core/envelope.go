@@ -21,7 +21,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/nats-io/nats.go"
 )
@@ -43,13 +42,13 @@ var jwtEnvelopeClaims = []string{
 // envelope enabled. NATS metadata has no place in a plain NATS payload, and
 // Kafka sinks such as the SLS Kafka endpoint only store the record value.
 type natsEnvelope struct {
-	Subject    string              `json:"subject"`
-	Time       string              `json:"time"`
-	Reply      string              `json:"reply,omitempty"`
-	Headers    map[string][]string `json:"headers,omitempty"`
-	JWT        map[string]any      `json:"jwt,omitempty"`
-	Data       string              `json:"data,omitempty"`
-	DataBase64 string              `json:"data_base64,omitempty"`
+	Subject string              `json:"subject"`
+	UserID  string              `json:"userId,omitempty"`
+	Time    string              `json:"time"`
+	Reply   string              `json:"reply,omitempty"`
+	Headers map[string][]string `json:"headers,omitempty"`
+	JWT     map[string]any      `json:"jwt,omitempty"`
+	Data    string              `json:"data,omitempty"`
 }
 
 // buildNatsEnvelope serializes the message with its NATS metadata, falling
@@ -57,6 +56,7 @@ type natsEnvelope struct {
 func buildNatsEnvelope(msg *nats.Msg, includeReply bool, now time.Time) []byte {
 	env := natsEnvelope{
 		Subject: msg.Subject,
+		UserID:  extractSubjectUserID(msg.Subject),
 		Time:    now.UTC().Format(time.RFC3339Nano),
 	}
 	if includeReply {
@@ -71,17 +71,23 @@ func buildNatsEnvelope(msg *nats.Msg, includeReply bool, now time.Time) []byte {
 		env.JWT = extractJWTClaims(msg.Header, env.Headers)
 	}
 
-	if utf8.Valid(msg.Data) {
-		env.Data = string(msg.Data)
-	} else {
-		env.DataBase64 = base64.StdEncoding.EncodeToString(msg.Data)
-	}
+	env.Data = string(msg.Data)
 
 	encoded, err := json.Marshal(env)
 	if err != nil {
 		return msg.Data
 	}
 	return encoded
+}
+
+// extractSubjectUserID pulls the userId out of terminal session subjects laid
+// out as 1.iot.local-gw.{productKey}.{deviceName}.shell.{sessionId}.{userId}.{event}.
+func extractSubjectUserID(subject string) string {
+	tokens := strings.Split(subject, ".")
+	if len(tokens) < 8 || tokens[1] != "iot" || tokens[2] != "local-gw" || tokens[5] != "shell" {
+		return ""
+	}
+	return tokens[7]
 }
 
 // extractJWTClaims decodes the payload of the first JWT found in headers and

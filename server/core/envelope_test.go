@@ -54,15 +54,34 @@ func TestBuildNatsEnvelopeOmitsReply(t *testing.T) {
 	require.NotContains(t, env, "reply")
 }
 
-func TestBuildNatsEnvelopeBinaryPayload(t *testing.T) {
+func TestBuildNatsEnvelopeBinaryPayloadAsString(t *testing.T) {
 	payload := []byte{0xff, 0xfe, 0x00, 0x01}
 	msg := nats.NewMsg("1.device.report")
 	msg.Data = payload
 
 	var env map[string]any
 	require.NoError(t, json.Unmarshal(buildNatsEnvelope(msg, false, time.Now()), &env))
-	require.NotContains(t, env, "data")
-	require.Equal(t, base64.StdEncoding.EncodeToString(payload), env["data_base64"])
+	require.NotContains(t, env, "data_base64")
+	// Invalid UTF-8 bytes are replaced with U+FFFD by the JSON encoder.
+	require.Equal(t, "\ufffd\ufffd\x00\x01", env["data"])
+}
+
+func TestBuildNatsEnvelopeUserIDFromSubject(t *testing.T) {
+	msg := nats.NewMsg("1.iot.local-gw.GW01.gw-01.shell.sess123.4452422.output")
+	msg.Data = []byte("ls")
+
+	var env map[string]any
+	require.NoError(t, json.Unmarshal(buildNatsEnvelope(msg, false, time.Now()), &env))
+	require.Equal(t, "4452422", env["userId"])
+}
+
+func TestBuildNatsEnvelopeUserIDOmittedForOtherSubjects(t *testing.T) {
+	msg := nats.NewMsg("1.user.online.4452422")
+	msg.Data = []byte("hi")
+
+	var env map[string]any
+	require.NoError(t, json.Unmarshal(buildNatsEnvelope(msg, false, time.Now()), &env))
+	require.NotContains(t, env, "userId")
 }
 
 func TestBuildNatsEnvelopeJWTClaims(t *testing.T) {
