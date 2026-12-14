@@ -42,22 +42,31 @@ var jwtEnvelopeClaims = []string{
 // envelope enabled. NATS metadata has no place in a plain NATS payload, and
 // Kafka sinks such as the SLS Kafka endpoint only store the record value.
 type natsEnvelope struct {
-	Subject string              `json:"subject"`
-	UserID  string              `json:"userId,omitempty"`
-	Time    string              `json:"time"`
-	Reply   string              `json:"reply,omitempty"`
-	Headers map[string][]string `json:"headers,omitempty"`
-	JWT     map[string]any      `json:"jwt,omitempty"`
-	Data    string              `json:"data,omitempty"`
+	Subject    string              `json:"subject"`
+	ProductKey string              `json:"productKey,omitempty"`
+	DeviceName string              `json:"deviceName,omitempty"`
+	SessionID  string              `json:"sessionId,omitempty"`
+	UserID     string              `json:"userId,omitempty"`
+	Event      string              `json:"event,omitempty"`
+	Time       string              `json:"time"`
+	Reply      string              `json:"reply,omitempty"`
+	Headers    map[string][]string `json:"headers,omitempty"`
+	JWT        map[string]any      `json:"jwt,omitempty"`
+	Data       string              `json:"data,omitempty"`
 }
 
 // buildNatsEnvelope serializes the message with its NATS metadata, falling
 // back to the raw payload if serialization fails.
 func buildNatsEnvelope(msg *nats.Msg, includeReply bool, now time.Time) []byte {
+	attrs := parseTerminalSubject(msg.Subject)
 	env := natsEnvelope{
-		Subject: msg.Subject,
-		UserID:  extractSubjectUserID(msg.Subject),
-		Time:    now.UTC().Format(time.RFC3339Nano),
+		Subject:    msg.Subject,
+		ProductKey: attrs.ProductKey,
+		DeviceName: attrs.DeviceName,
+		SessionID:  attrs.SessionID,
+		UserID:     attrs.UserID,
+		Event:      attrs.Event,
+		Time:       now.UTC().Format(time.RFC3339Nano),
 	}
 	if includeReply {
 		env.Reply = msg.Reply
@@ -80,14 +89,34 @@ func buildNatsEnvelope(msg *nats.Msg, includeReply bool, now time.Time) []byte {
 	return encoded
 }
 
-// extractSubjectUserID pulls the userId out of terminal session subjects laid
+// subjectAttrs are the identity tokens carried by terminal session subjects.
+type subjectAttrs struct {
+	ProductKey string
+	DeviceName string
+	SessionID  string
+	UserID     string
+	Event      string
+}
+
+// parseTerminalSubject extracts the tokens of terminal session subjects laid
 // out as 1.iot.local-gw.{productKey}.{deviceName}.shell.{sessionId}.{userId}.{event}.
-func extractSubjectUserID(subject string) string {
+// Event is the last subject token and stays empty when the subject ends at the
+// userId segment.
+func parseTerminalSubject(subject string) subjectAttrs {
 	tokens := strings.Split(subject, ".")
 	if len(tokens) < 8 || tokens[1] != "iot" || tokens[2] != "local-gw" || tokens[5] != "shell" {
-		return ""
+		return subjectAttrs{}
 	}
-	return tokens[7]
+	attrs := subjectAttrs{
+		ProductKey: tokens[3],
+		DeviceName: tokens[4],
+		SessionID:  tokens[6],
+		UserID:     tokens[7],
+	}
+	if len(tokens) > 8 {
+		attrs.Event = tokens[len(tokens)-1]
+	}
+	return attrs
 }
 
 // extractJWTClaims decodes the payload of the first JWT found in headers and

@@ -66,22 +66,38 @@ func TestBuildNatsEnvelopeBinaryPayloadAsString(t *testing.T) {
 	require.Equal(t, "\ufffd\ufffd\x00\x01", env["data"])
 }
 
-func TestBuildNatsEnvelopeUserIDFromSubject(t *testing.T) {
+func TestBuildNatsEnvelopeTerminalSubjectFields(t *testing.T) {
 	msg := nats.NewMsg("1.iot.local-gw.GW01.gw-01.shell.sess123.4452422.output")
 	msg.Data = []byte("ls")
 
 	var env map[string]any
 	require.NoError(t, json.Unmarshal(buildNatsEnvelope(msg, false, time.Now()), &env))
+	require.Equal(t, "GW01", env["productKey"])
+	require.Equal(t, "gw-01", env["deviceName"])
+	require.Equal(t, "sess123", env["sessionId"])
 	require.Equal(t, "4452422", env["userId"])
+	require.Equal(t, "output", env["event"])
 }
 
-func TestBuildNatsEnvelopeUserIDOmittedForOtherSubjects(t *testing.T) {
+func TestBuildNatsEnvelopeTerminalSubjectNoEvent(t *testing.T) {
+	msg := nats.NewMsg("1.iot.local-gw.GW01.gw-01.shell.sess123.4452422")
+	msg.Data = []byte("ls")
+
+	var env map[string]any
+	require.NoError(t, json.Unmarshal(buildNatsEnvelope(msg, false, time.Now()), &env))
+	require.Equal(t, "sess123", env["sessionId"])
+	require.NotContains(t, env, "event")
+}
+
+func TestBuildNatsEnvelopeSubjectFieldsOmittedForOtherSubjects(t *testing.T) {
 	msg := nats.NewMsg("1.user.online.4452422")
 	msg.Data = []byte("hi")
 
 	var env map[string]any
 	require.NoError(t, json.Unmarshal(buildNatsEnvelope(msg, false, time.Now()), &env))
-	require.NotContains(t, env, "userId")
+	for _, field := range []string{"productKey", "deviceName", "sessionId", "userId", "event"} {
+		require.NotContains(t, env, field)
+	}
 }
 
 func TestBuildNatsEnvelopeJWTClaims(t *testing.T) {

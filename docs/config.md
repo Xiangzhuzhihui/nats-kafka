@@ -306,7 +306,11 @@ For `NATSToKafka` and `JetStreamToKafka` connectors, an optional `envelope` sett
 ```json
 {
   "subject": "1.iot.local-gw.GW01.gw-01.shell.sess123.4452422.output",
+  "productKey": "GW01",
+  "deviceName": "gw-01",
+  "sessionId": "sess123",
   "userId": "4452422",
+  "event": "output",
   "time": "2026-12-04T10:00:00.123Z",
   "reply": "_INBOX.xyz",
   "headers": { "X-Trace": ["abc"] },
@@ -315,7 +319,7 @@ For `NATSToKafka` and `JetStreamToKafka` connectors, an optional `envelope` sett
 }
 ```
 
-The `reply` field is only set for `NATSToKafka` since the JetStream reply subject is the internal ACK inbox. The `userId` field is extracted from terminal session subjects formatted as `1.iot.local-gw.{productKey}.{deviceName}.shell.{sessionId}.{userId}.{event}` and is omitted for any other subject. Payloads are always written to `data` as a string; bytes that are not valid UTF-8 are replaced with `U+FFFD` by the JSON encoder, so binary payloads are lossy. When a header value (e.g. `Authorization: Bearer <jwt>`) contains a JWT, its payload claims are decoded and only the identity claims (`iss`, `sub`, `aud`, `name`, `subType`, `endUser`, `mch`, `pk`, `dn`, `userId`, `projectIds`, `roomIds`, `roleCodes`, ...) are copied into `jwt`; token and permission fields such as `accessToken`, `refreshToken` or `merchants` are dropped. The header value is replaced with `<redacted-jwt>` so the token itself is never logged. The JWT signature is not verified by the bridge, the NATS connection authentication has already validated it. Kafka record headers keep carrying the NATS headers as before.
+The `reply` field is only set for `NATSToKafka` since the JetStream reply subject is the internal ACK inbox. For terminal session subjects formatted as `1.iot.local-gw.{productKey}.{deviceName}.shell.{sessionId}.{userId}.{event}`, the `productKey`, `deviceName`, `sessionId`, `userId` and `event` fields are extracted positionally; `event` is the last subject token and is omitted when the subject ends at the userId segment. All of them are omitted for any other subject. Payloads are always written to `data` as a string; bytes that are not valid UTF-8 are replaced with `U+FFFD` by the JSON encoder, so binary payloads are lossy. When a header value (e.g. `Authorization: Bearer <jwt>`) contains a JWT, its payload claims are decoded and only the identity claims (`iss`, `sub`, `aud`, `name`, `subType`, `endUser`, `mch`, `pk`, `dn`, `userId`, `projectIds`, `roomIds`, `roleCodes`, ...) are copied into `jwt`; token and permission fields such as `accessToken`, `refreshToken` or `merchants` are dropped. The header value is replaced with `<redacted-jwt>` so the token itself is never logged. The JWT signature is not verified by the bridge, the NATS connection authentication has already validated it. Kafka record headers keep carrying the NATS headers as before.
 
 For NATS Streaming connections channel is treated as the subject and durable name is treated as the reply to, so that reply key type will use the durable name as the key.
 
